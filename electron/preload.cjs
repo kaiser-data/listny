@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('listny', {
   getHistory: () => ipcRenderer.invoke('history:get'),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   retry: (id) => ipcRenderer.invoke('history:retry', id),
+  pin: (id, pinned) => ipcRenderer.invoke('history:pin', { id, pinned }),
+  removeEntry: (id) => ipcRenderer.invoke('history:remove', id),
   copy: (text) => ipcRenderer.invoke('clipboard:write', text),
   onHistoryChanged: on('history:changed'),
 });

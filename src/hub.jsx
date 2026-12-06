@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import { SORTS, viewHistory } from './history.mjs';
 
 const STT_PROVIDERS = [
   { id: 'openai', label: 'OpenAI', hint: 'gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-1' },
@@ -202,6 +203,9 @@ function History() {
   const [items, setItems] = useState([]);
   const [copied, setCopied] = useState(null);
   const [retrying, setRetrying] = useState(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(null), 1500);
@@ -222,19 +226,40 @@ function History() {
     );
   }
   const words = items.reduce((n, i) => n + i.text.split(/\s+/).filter(Boolean).length, 0);
+  const pinnedCount = items.filter((i) => i.pinned).length;
+  const shown = viewHistory(items, { query, sort, pinnedOnly });
   return (
     <div className="history">
       <div className="history-head">
         <span className="muted">
           {items.length} dictations · {words.toLocaleString()} words
+          {pinnedCount > 0 && ` · ${pinnedCount} pinned`}
         </span>
-        <button className="ghost" onClick={() => window.listny.clearHistory().then(load)}>
-          Clear
+        <button
+          className="ghost"
+          title={pinnedCount ? 'Pinned dictations are kept' : undefined}
+          onClick={() => window.listny.clearHistory().then(load)}
+        >
+          {pinnedCount ? 'Clear unpinned' : 'Clear'}
         </button>
       </div>
+      <div className="history-tools">
+        <input type="search" placeholder="Search dictations" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+          {SORTS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <button className={pinnedOnly ? 'on' : ''} aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(!pinnedOnly)}>
+          ★ Pinned
+        </button>
+      </div>
+      {!shown.length && <p className="muted">No dictation matches.</p>}
       <ul>
-        {items.map((i) => (
-          <li key={i.id}>
+        {shown.map((i) => (
+          <li key={i.id} className={i.pinned ? 'pinned' : ''}>
             {i.text && <p>{i.text}</p>}
             {i.error && (
               <p className="error">
@@ -258,6 +283,14 @@ function History() {
                   {retrying === i.id ? 'Transcribing…' : 'Retry'}
                 </button>
               )}
+              <button
+                className={`ghost pin${i.pinned ? ' on' : ''}`}
+                title={i.pinned ? 'Unpin' : 'Pin: keep it and show it first in the menu bar'}
+                aria-pressed={Boolean(i.pinned)}
+                onClick={() => window.listny.pin(i.id, !i.pinned).then(load)}
+              >
+                {i.pinned ? '★' : '☆'}
+              </button>
               {i.text && (
                 <button
                   className="ghost"
@@ -269,6 +302,9 @@ function History() {
                   {copied === i.id ? 'Copied' : 'Copy'}
                 </button>
               )}
+              <button className="ghost" title="Delete" aria-label="Delete" onClick={() => window.listny.removeEntry(i.id).then(load)}>
+                ×
+              </button>
             </div>
           </li>
         ))}

@@ -451,16 +451,53 @@ function trayIcon() {
   return img;
 }
 
+// Menu items for the tray's "Paste recent": pinned dictations first, then the newest few.
+function recentItems(all) {
+  const withText = all.filter((h) => h.text);
+  const pinned = withText.filter((h) => h.pinned);
+  const latest = withText.filter((h) => !h.pinned).slice(0, RECENT_IN_TRAY);
+  const item = (h) => ({
+    label: `${h.pinned ? '★ ' : ''}${preview(h.text)}`,
+    toolTip: h.text.slice(0, 400),
+    click: () => pasteFromHistory(h.text),
+  });
+  return [
+    ...pinned.map(item),
+    ...(pinned.length && latest.length ? [{ type: 'separator' }] : []),
+    ...latest.map(item),
+  ];
+}
+
+const RECENT_IN_TRAY = 5;
+const preview = (text) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat;
+};
+
+// Pastes an earlier dictation where the cursor is. The menu bar never takes focus from the app
+// you were in, but the menu needs a moment to close before the keystroke goes out.
+function pasteFromHistory(text) {
+  const cfg = settings.load();
+  setTimeout(async () => {
+    const result = await insertText(text, { paste: cfg.pasteIntoActiveApp, restoreClipboard: cfg.restoreClipboard, log });
+    log('history paste', result, `${text.length} chars`);
+    if (result === 'copied' && cfg.pasteIntoActiveApp) notify('Copied to clipboard. Allow Listny under Privacy & Security → Accessibility to paste automatically.');
+  }, 250);
+}
+
 function updateTray() {
   if (!tray) return;
   const { hotkey, muteWhileDictating } = settings.load();
-  const last = settings.history()[0];
+  const all = settings.history();
+  const last = all[0];
+  const recent = recentItems(all);
   tray.setToolTip(state === 'recording' ? 'Listny — listening' : 'Listny');
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: hotkeyError || `Press ${hotkey} to dictate`, enabled: false },
       { label: state === 'recording' ? 'Stop dictation' : 'Start dictation', click: toggleRecording, enabled: state !== 'processing' },
       { label: 'Copy last transcript', enabled: Boolean(last?.text), click: () => last?.text && clipboard.writeText(last.text) },
+      { label: 'Paste recent', enabled: recent.length > 0, submenu: recent.length ? recent : undefined },
       {
         label: 'Mute audio while dictating',
         type: 'checkbox',
@@ -516,6 +553,14 @@ ipcMain.handle('history:get', () => settings.history());
 ipcMain.handle('history:retry', retryRecording);
 ipcMain.handle('history:clear', () => {
   settings.clearHistory();
+  updateTray();
+});
+ipcMain.handle('history:pin', (_e, { id, pinned }) => {
+  settings.updateHistory(id, { pinned: Boolean(pinned) || undefined });
+  updateTray();
+});
+ipcMain.handle('history:remove', (_e, id) => {
+  settings.removeHistory(id);
   updateTray();
 });
 ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(text));

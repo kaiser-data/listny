@@ -169,19 +169,33 @@ function history() {
   return read(historyFile(), []);
 }
 
+const HISTORY_LIMIT = 200;
+
+// Keeps the newest HISTORY_LIMIT dictations plus every pinned one, however old.
 function addHistory(entry) {
   const all = [entry, ...history()];
-  for (const old of all.slice(200)) if (old.audioFile) deleteRecording(old.audioFile);
-  write(historyFile(), all.slice(0, 200));
+  const keep = all.filter((h, i) => i < HISTORY_LIMIT || h.pinned);
+  for (const old of all) if (!keep.includes(old) && old.audioFile) deleteRecording(old.audioFile);
+  write(historyFile(), keep);
 }
 
 function updateHistory(id, patch) {
   write(historyFile(), history().map((h) => (h.id === id ? { ...h, ...patch } : h)));
 }
 
+function removeHistory(id) {
+  const all = history();
+  const entry = all.find((h) => h.id === id);
+  if (entry?.audioFile) deleteRecording(entry.audioFile);
+  write(historyFile(), all.filter((h) => h.id !== id));
+}
+
+// Clears everything except pinned dictations, which are kept until unpinned or removed one by one.
 function clearHistory() {
-  write(historyFile(), []);
-  fs.rmSync(recordingsDir(), { recursive: true, force: true });
+  const all = history();
+  const pinned = all.filter((h) => h.pinned);
+  for (const h of all) if (!h.pinned && h.audioFile) deleteRecording(h.audioFile);
+  write(historyFile(), pinned);
 }
 
 // Audio of failed dictations, kept so they can be retried instead of lost.
@@ -209,6 +223,7 @@ module.exports = {
   history,
   addHistory,
   updateHistory,
+  removeHistory,
   clearHistory,
   saveRecording,
   readRecording,
