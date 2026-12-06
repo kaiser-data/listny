@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-06)
 
+- **History:** search, sort by newest, oldest or longest, a pinned-only filter, and per-entry pin and delete. Pinned entries stay on top and survive Clear.
+- **Paste recent:** the menu bar offers a submenu to paste one of your last dictations again.
 - **Live dictation with ElevenLabs:** audio is streamed to the realtime model `scribe_v3_live`. Words appear above the pill as you speak, and each finished sentence is typed into the focused field at your pause. Falls back to the whole recording if the stream fails.
 - **Typing as keystrokes:** live text is typed character by character instead of pasted, so the clipboard is left alone. Paste stays as the fallback.
 - **Listening indicator:** the pill's dot stays grey until the microphone actually delivers sound and turns red when it is listening.
