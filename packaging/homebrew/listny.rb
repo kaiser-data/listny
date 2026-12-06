@@ -2,15 +2,15 @@
 # github.com/kaiser-data/homebrew-tap, file Casks/listny.rb), not in this one.
 # After each release: copy it there and set `version` and the two sha256 values from SHA256SUMS.txt.
 cask "listny" do
-  version "0.2.0"
+  version "0.2.1"
 
   on_arm do
-    sha256 "29af51a1bc84cdbc9e84e85c7609ecfc6a2f689629c468e31d2d51050c6a6273"
+    sha256 "da4ab66d032fccc8874139523e363511df04de39681e481982325d610295258f"
 
     url "https://github.com/kaiser-data/listny/releases/download/v#{version}/Listny-#{version}-arm64.dmg"
   end
   on_intel do
-    sha256 "c20d7726893652254cc3975b82d731e4b8551030af246e0612afb7f6687b59c6"
+    sha256 "36c032636595f202b08e29b6657006df4ac59e5a174569844b7bf4219a2ee503"
 
     url "https://github.com/kaiser-data/listny/releases/download/v#{version}/Listny-#{version}-x64.dmg"
   end
