@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('listny', {
   micLive: (timing) => ipcRenderer.send('rec:mic-live', timing),
   onPartial: onText('live:partial'),
   onCommitted: onText('live:committed'),
+  onHeld: onText('live:held'),
   recordingFailed: (message) => ipcRenderer.send('rec:failed', message),
   discardRecording: () => ipcRenderer.send('rec:discard'),
   // hub

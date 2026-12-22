@@ -53,7 +53,7 @@ The screenshots show the real interface with demo data ([how they are made](docs
 
 ## What it does
 
-- **Dictate anywhere.** A global hotkey (default **Option+Space**, configurable) starts and stops recording. **Esc** cancels.
+- **Dictate anywhere.** A global hotkey (default **Option+Space**, configurable) starts and stops recording. **Esc** stops typing at once; the text so far stays in the history.
 - **Stays out of the way.** No Dock icon and no window: a small pill at the bottom of the screen shows a level meter and a timer, and the app you are typing in keeps the focus.
 - **Three providers.** Pick the one you like, and change the model name in settings.
 
@@ -68,7 +68,8 @@ The screenshots show the real interface with demo data ([how they are made](docs
 - **Live dictation with ElevenLabs.** With ElevenLabs as provider, Listny streams your voice to its realtime model (`scribe_v3_live`). Words appear above the pill as you say them (grey while still a guess, white once final), and at every pause the finished sentence is typed into the field your cursor is in, as keystrokes, so your clipboard is never touched (typing waits for the end while AI cleanup is on, which needs the whole text). When you stop, the text is usually already there. The dot in the pill stays grey until the microphone delivers sound and turns red when it is listening: start talking when it is red. If the live connection fails, the whole recording is transcribed instead.
 - **Rests & Lyrics.** With OpenAI or Groq, Listny cuts your dictation at your pauses and transcribes each piece while you keep talking. The words so far appear above the pill, the text is ready about a second after you stop, however long you talked, and long pauses are never uploaded, so they cost nothing. Each piece is also typed straight into the field your cursor is in, so you watch your text grow while you talk (off while AI cleanup is on, which needs the whole text). Esc stops typing; what is already typed stays. If a piece fails, the whole recording is transcribed and the complete text goes to your clipboard. Turn Rests off in the settings to send one recording per dictation.
 - **Quiet while you talk.** Music and videos are muted during a dictation and come back when you stop. If sound was already off, Listny leaves it off.
-- **Nothing gets lost.** Every dictation is in the history. If transcription fails, the audio is saved and can be retried.
+- **Switch windows while you talk.** With live typing, text goes only into the window you started in. Look something up in the browser and keep talking: the words wait and are typed when you come back. If you stop while you are elsewhere, the rest is on your clipboard.
+- **Nothing gets lost.** Every dictation is in the history, including ones ended with Esc. If transcription fails, the audio is saved and can be retried.
 - **Any language** your provider supports. Leave the language field empty to auto-detect, or set a code such as `de`.
 
 ## Permissions
@@ -104,6 +105,7 @@ One measured data point: ElevenLabs charged about 1.1 credits per second of audi
 - **Live dictation bills pauses.** The realtime stream is billed for its whole length, silences included (ElevenLabs lists $0.22 per hour against $0.20 for normal transcription). Turn Rests off to send one recording instead.
 - **Grey words can be wrong.** The words shown while you speak are guesses and are replaced by the final text; once, the first guess came out in another script. Only final text is typed. Setting a language code helps.
 - **With OpenAI and Groq, live text comes per phrase, not per word.** Lyrics shows a phrase once you pause after it. Each piece is transcribed without the others as context, so a word at the start of a piece is now and then recognised differently than in one long recording.
+- **Window switches are seen per window, not per tab.** Switching tabs inside the same window is not noticed, so text is typed into the new tab. macOS also reports a switch a few milliseconds late: if you switch exactly while a phrase is being typed, 2–4 characters can end up in the other window. The history has the complete text.
 - **Cloud only.** There is no on-device model yet.
 
 ## Stack
@@ -128,6 +130,7 @@ electron/
   paste.cjs       clipboard + ⌘V, then restores the previous clipboard
   stream.cjs      live ElevenLabs transcription over a WebSocket
   typer.cjs       types text into the focused app as keystrokes
+  writer.cjs      holds live text while another window is in front
   pieces.cjs      joins transcribed pieces into sentences
   audio.cjs       mutes system output during dictation and restores it
   settings.cjs    settings, history, saved recordings, encrypted keys

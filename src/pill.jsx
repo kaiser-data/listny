@@ -35,6 +35,8 @@ function Pill() {
   // After a long idle the microphone can deliver silence (exact zeros) for a moment while it wakes up.
   // The pill shows "listening" only once real sound arrives, so nobody talks into a dead mic.
   const [micLive, setMicLive] = useState(false);
+  // Another window is in front: the text waits until the one you started in is back.
+  const [held, setHeld] = useState(false);
   const session = useRef(null);
   // The level meter is written straight to the DOM: re-rendering React 60×/s just to move bars is wasted work.
   const bars = useRef([]);
@@ -47,6 +49,7 @@ function Pill() {
       setMessage('');
       setLyrics(NO_LYRICS);
       setMicLive(false);
+      setHeld(false);
       setSeconds(0);
       const { rests, stream } = await window.listny.getPillSettings();
       s.streaming = stream;
@@ -192,6 +195,7 @@ function Pill() {
       window.listny.onStart(start),
       window.listny.onStop(() => stop(false)),
       window.listny.onCancel(() => stop(true)),
+      window.listny.onHeld((h) => setHeld(h)),
       window.listny.onPartial((text) => live() && setLyrics((l) => ({ ...l, partial: text }))),
       window.listny.onCommitted((text) => live() && setLyrics((l) => ({ done: l.done ? `${l.done} ${text}` : text, partial: '' }))),
     ];
@@ -215,6 +219,7 @@ function Pill() {
             <span className="rec-dot" />
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
             <kbd>esc</kbd>
+            {held && <span className="held">text waits for your window</span>}
           </div>
         </>
       )}

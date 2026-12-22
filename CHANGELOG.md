@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Switch windows while dictating:** live text is typed only into the window you started in. While another window is in front, Listny keeps listening and holds the text, then types it when you come back. If you stop while you are elsewhere, the rest is put on your clipboard.
+- **Esc keeps the text:** a dictation ended with Esc now stays in the history (marked "cancelled") and under Paste recent, instead of being lost.
+
 ## 0.2.1 (2026-12-06)
 
 - **History:** search, sort by newest, oldest or longest, a pinned-only filter, and per-entry pin and delete. Pinned entries stay on top and survive Clear.

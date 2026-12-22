@@ -270,6 +270,7 @@ function History() {
             <div className="meta">
               <span>{new Date(i.at).toLocaleString()}</span>
               <span>{i.provider}</span>
+              {i.result === 'cancelled' && <span title="Ended with Esc">cancelled</span>}
               {i.latencyMs != null && <span>{(i.latencyMs / 1000).toFixed(1)}s</span>}
               {i.audioFile && (
                 <button

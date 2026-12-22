@@ -18,6 +18,7 @@ const { transcribeWithKeys, cleanup } = require('./transcribe.cjs');
 const { insertText, pasteChunk, canPaste } = require('./paste.cjs');
 const { separator, ending, joinPieces } = require('./pieces.cjs');
 const { createTyper } = require('./typer.cjs');
+const { createWriter } = require('./writer.cjs');
 const { openStream } = require('./stream.cjs');
 const { muteSystemAudio, restoreSystemAudio, restoreSystemAudioSync } = require('./audio.cjs');
 
@@ -169,12 +170,37 @@ function cancelRecording() {
     live.stopped = true; // pieces still in flight are not typed; what is already typed stays
     const session = live;
     live = null;
+    session.stoppedAt = Date.now();
+    session.writer.stop();
     session.stream?.cancel();
-    Promise.all([pieceQueue, session.typing]).then(() => closeLive(session));
+    Promise.all([pieceQueue, session.typing]).then(() => {
+      closeLive(session);
+      keepCancelled(session);
+    });
   }
   pill.webContents.send('rec:cancel');
   setState('idle');
   pill.hide();
+}
+
+// Esc ends a dictation without the last words being typed, but what was understood until then stays
+// in the history, so it can still be copied or pasted from there.
+function keepCancelled(session) {
+  const text = joinPieces([...session.heard, session.partial]);
+  if (!text) return;
+  const id = session.startedAt.toString(36);
+  settings.addHistory({
+    id,
+    at: new Date(session.startedAt).toISOString(),
+    raw: text,
+    text,
+    provider: settings.load().stt.provider,
+    result: 'cancelled',
+    durationMs: session.stoppedAt - session.startedAt,
+  });
+  log('dictation', id, 'cancelled, text kept in the history');
+  updateTray();
+  hub?.webContents.send('history:changed');
 }
 
 function registerHotkey() {
@@ -231,7 +257,29 @@ let live = null;
 function startLive() {
   const cfg = settings.load();
   if (!cfg.rests) return null;
-  const session = { clipboard: clipboard.readText(), typed: [], last: '', stopped: false, failed: false, typing: Promise.resolve() };
+  const session = {
+    startedAt: Date.now(),
+    clipboard: clipboard.readText(),
+    heard: [], // every final piece of text, typed or not
+    partial: '', // the running guess after the last final piece
+    typed: [], // pieces handed to the writer
+    last: '',
+    stopped: false,
+    failed: false,
+    typing: Promise.resolve(),
+  };
+  // Switching windows while talking is fine: the writer holds the text until the first window is back.
+  session.writer = createWriter({
+    type: (text) => typeText(session, text),
+    onHeld: (held) => {
+      log(held ? 'another window is in front, holding the text' : 'back in the window, held text typed');
+      if (!session.stopped) pill.webContents.send('live:held', held);
+    },
+    onError: (err) => {
+      session.failed = true;
+      log('live typing failed:', err.message.slice(0, 200));
+    },
+  });
   session.typeLive = cfg.livePaste && cfg.pasteIntoActiveApp && !cfg.cleanup.enabled && canPaste();
   // Words are typed as keystrokes where possible (flowing text, clipboard untouched); pasting is the fallback.
   if (session.typeLive && process.platform === 'darwin') {
@@ -245,9 +293,15 @@ function startLive() {
       language: cfg.language,
       log,
       keyHooks: { onKeyWorked: (slot) => settings.preferKey('elevenlabs', slot) },
-      onPartial: (text) => !session.stopped && pill.webContents.send('live:partial', text),
+      onPartial: (text) => {
+        if (session.stopped) return;
+        session.partial = text;
+        pill.webContents.send('live:partial', text);
+      },
       onCommitted: (text) => {
         if (session.stopped) return;
+        session.heard.push(text);
+        session.partial = '';
         pill.webContents.send('live:committed', text);
         if (session.typeLive) session.typing = session.typing.then(() => !session.failed && !session.stopped && typePiece(session, text));
       },
@@ -256,6 +310,7 @@ function startLive() {
   return session;
 }
 
+// Resolves with how many characters went in; the typer stops when another window takes focus.
 async function typeText(session, chunk) {
   if (session.typer) {
     try {
@@ -267,6 +322,7 @@ async function typeText(session, chunk) {
   if (session.typer) return session.typer.type(chunk);
   await pasteChunk(chunk);
   session.lastChunk = chunk; // only pasting touches the clipboard
+  return chunk.length;
 }
 
 async function typePiece(session, text) {
@@ -274,10 +330,10 @@ async function typePiece(session, text) {
   const chunk = separator(session.last, text) + text;
   try {
     const t = Date.now();
-    await typeText(session, chunk);
-    log('typed live in', `${Date.now() - t}ms`, session.typer ? 'as keystrokes' : 'by pasting');
     session.typed.push(text);
     session.last = text;
+    await session.writer.write(chunk);
+    if (!session.writer.held) log('typed live in', `${Date.now() - t}ms`, session.typer ? 'as keystrokes' : 'by pasting');
   } catch (err) {
     session.failed = true;
     log('live paste failed:', err.message.slice(0, 200));
@@ -285,14 +341,18 @@ async function typePiece(session, text) {
 }
 
 // Ends live typing: closes the last sentence and gives the user their clipboard back.
+// Resolves with the text that could not be typed because another window is in front ('' if none).
 async function endLive(session) {
   const end = ending(session.last);
-  if (end) await typeText(session, end).catch(() => {});
+  if (end) await session.writer.write(end).catch(() => {});
+  const rest = await session.writer.flush();
   closeLive(session);
+  return rest;
 }
 
 function closeLive(session) {
   if (!session) return;
+  session.writer.stop();
   session.typer?.close();
   restoreLiveClipboard(session);
 }
@@ -317,6 +377,7 @@ function transcribePiece(_event, audio) {
     try {
       const text = await speechToText(Buffer.from(audio), 'audio/wav');
       log('piece', `${Math.round(audio.byteLength / 32)}ms audio, ${Date.now() - started}ms to text`);
+      session?.heard.push(text);
       if (session?.typeLive && !session.stopped && !session.failed) await typePiece(session, text.trim());
       return { text };
     } catch (err) {
@@ -356,9 +417,13 @@ async function processAudio(_event, { audio, mimeType, durationMs, texts, waited
     let result;
     const spoken = texts?.filter((t) => t.trim()).length;
     if (session?.typed.length && transcript && !session.failed && session.typed.length === spoken) {
-      // Everything was already typed while you talked.
-      await endLive(session);
-      result = 'pasted';
+      // Everything was already typed while you talked, except what waited for its window to come back.
+      const rest = await endLive(session);
+      if (rest) {
+        clipboard.writeText(rest);
+        notify('You were in another window, so the rest is on your clipboard. Go back and press ⌘V.');
+      }
+      result = rest ? 'copied' : 'pasted';
     } else if (session?.typed.length) {
       closeLive(session);
       // Part of it was typed before a piece failed; typing the rest could duplicate or garble it,
