@@ -81,6 +81,7 @@ function createPill() {
   pill.webContents.on('did-fail-load', (_e, code, desc) => log('pill failed to load', code, desc));
   pill.webContents.on('render-process-gone', (_e, details) => {
     log('pill renderer gone', details.reason);
+    dropLive();
     setState('idle');
     pill.destroy();
     createPill();
@@ -133,6 +134,7 @@ function setState(next) {
   if (next !== 'idle') {
     stuckTimer = setTimeout(() => {
       log('stuck in', next, '- resetting');
+      dropLive();
       if (next === 'recording') pill.webContents.send('rec:cancel');
       setState('idle');
       pill.hide();
@@ -164,26 +166,31 @@ function toggleRecording() {
   }
 }
 
+// Ends the live session of a recording that will not be processed (Esc, discarded, failed, stuck),
+// so no held text is typed later on.
+function dropLive() {
+  if (!live) return;
+  const session = live;
+  live = null;
+  session.stopped = true; // pieces still in flight are not typed; what is already typed stays
+  session.stoppedAt = Date.now();
+  session.writer.stop();
+  session.stream?.cancel();
+  Promise.all([pieceQueue, session.typing]).then(() => {
+    closeLive(session);
+    keepCancelled(session);
+  });
+}
+
 function cancelRecording() {
   if (state !== 'recording') return;
-  if (live) {
-    live.stopped = true; // pieces still in flight are not typed; what is already typed stays
-    const session = live;
-    live = null;
-    session.stoppedAt = Date.now();
-    session.writer.stop();
-    session.stream?.cancel();
-    Promise.all([pieceQueue, session.typing]).then(() => {
-      closeLive(session);
-      keepCancelled(session);
-    });
-  }
+  dropLive();
   pill.webContents.send('rec:cancel');
   setState('idle');
   pill.hide();
 }
 
-// Esc ends a dictation without the last words being typed, but what was understood until then stays
+// Esc (or a failure) ends a dictation without the last words being typed, but what was understood until then stays
 // in the history, so it can still be copied or pasted from there.
 function keepCancelled(session) {
   const text = joinPieces([...session.heard, session.partial]);
@@ -583,6 +590,7 @@ ipcMain.handle('pill:settings', () => {
   const { rests } = settings.load();
   return { rests, stream: Boolean(live?.stream) };
 });
+ipcMain.on('mic:warm', (_e, ms) => log('microphone warmed up in', `${ms}ms`));
 ipcMain.on('rec:mic-live', (_e, t) => log('mic live after', `${t.liveMs}ms`, `(microphone opened in ${t.getUserMediaMs}ms)`));
 ipcMain.on('rec:pcm', (_e, pcm) => live?.stream?.send(pcm));
 ipcMain.on('pill:ready', () => {
@@ -592,12 +600,14 @@ ipcMain.on('pill:ready', () => {
 });
 ipcMain.on('rec:failed', (_e, message) => {
   log('microphone error:', message);
+  dropLive();
   notify(`Microphone error: ${message}`);
   setState('idle');
   pill.hide();
 });
 ipcMain.on('rec:discard', () => {
   log('recording discarded (too short or empty)');
+  dropLive();
   setState('idle');
   pill.hide();
 });

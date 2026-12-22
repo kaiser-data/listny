@@ -4,7 +4,7 @@
 
 // type(text) resolves with how many characters were typed (0 while another window has focus).
 // onHeld(true/false) reports when text starts and stops waiting.
-function createWriter({ type, onHeld = () => {}, onError = () => {}, retryMs = 500 }) {
+function createWriter({ type, onHeld = () => {}, onError = () => {}, retryMs = 150 }) {
   let pending = '';
   let held = false;
   let stopped = false;

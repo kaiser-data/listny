@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('listny', {
   transcribePiece: (audio) => ipcRenderer.invoke('audio:piece', audio),
   getPillSettings: () => ipcRenderer.invoke('pill:settings'),
   sendPcm: (pcm) => ipcRenderer.send('rec:pcm', pcm),
+  micWarm: (ms) => ipcRenderer.send('mic:warm', ms),
   micLive: (timing) => ipcRenderer.send('rec:mic-live', timing),
   onPartial: onText('live:partial'),
   onCommitted: onText('live:committed'),

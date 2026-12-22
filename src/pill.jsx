@@ -6,6 +6,7 @@ import { createResampler, createSegmenter, encodeWav, joinPieces } from './rests
 const BARS = 14;
 const MIN_DURATION_MS = 300;
 const MIME = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 const LYRICS_WORDS = 24; // about two lines of the live text
 const NO_LYRICS = { done: '', partial: '' };
 const words = (text, partial) => text.split(/\s+/).filter(Boolean).map((w) => [w, partial]);
@@ -25,6 +26,19 @@ function Lyrics({ done, partial }) {
       ))}
     </div>
   );
+}
+
+// The first time the microphone is opened after launch takes 4 to 9 seconds, later times well under one.
+// Opening it once at launch moves that wait away from the first dictation. Nothing is recorded.
+async function warmUpMic() {
+  const askedAt = Date.now();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(MIC);
+    stream.getTracks().forEach((t) => t.stop());
+    window.listny.micWarm(Date.now() - askedAt);
+  } catch {
+    // no microphone or no permission: the first dictation reports it
+  }
 }
 
 function Pill() {
@@ -56,9 +70,7 @@ function Pill() {
       s.timer = setInterval(() => setSeconds(Math.floor((Date.now() - s.startedAt) / 1000)), 1000);
       const askedAt = Date.now();
       try {
-        s.stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+        s.stream = await navigator.mediaDevices.getUserMedia(MIC);
       } catch (err) {
         clearInterval(s.timer);
         setPhase('idle');
@@ -200,6 +212,7 @@ function Pill() {
       window.listny.onCommitted((text) => live() && setLyrics((l) => ({ done: l.done ? `${l.done} ${text}` : text, partial: '' }))),
     ];
     window.listny.pillReady(); // listeners are attached: the main process may send 'rec:start' now
+    warmUpMic();
     return () => offs.forEach((off) => off());
   }, []);
 
